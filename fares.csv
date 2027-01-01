@@ -1,0 +1,2 @@
+checked_on,travel_month,airport,outbound_date,return_date,trip_days,price,airline,flight_numbers,duration_min,verdict
+2027-01-01,"2027-02,2027-03",JFK,2027-03-31,2027-04-15,15,3274.0,Gulf Air,GF 90 GF 134,1225,HOLD
