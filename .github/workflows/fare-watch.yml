@@ -37,6 +37,7 @@ jobs:
 
       - name: Save the price history
         run: |
+          git pull --rebase --autostash || true
           if [ -n "$(git status --porcelain fares.csv)" ]; then
             git config user.name "fare-watch"
             git config user.email "actions@github.com"
