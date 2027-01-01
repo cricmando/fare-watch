@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Scans one or more full months for a fixed-length round trip across multiple
-departure airports using SerpApi's Google Flights Calendar API, looks up
-airline details for the Top N cheapest windows, saves calendar_latest.csv
+departure airports (JFK, EWR, PHL) using SerpApi's Google Flights Calendar API,
+looks up airline details for the Top N cheapest windows, saves calendar_latest.csv
 and fares.csv, and emails alerts when thresholds are crossed.
 
 Standard library only - no pip install needed.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 DEFAULT_MONTH = os.environ.get("TRAVEL_MONTH", "2027-02,2027-03")
 DEFAULT_DAYS = int(os.environ.get("TRIP_DAYS", "15"))
-DEFAULT_AIRPORTS = os.environ.get("DEPARTURE_AIRPORTS", "JFK,EWR")
+DEFAULT_AIRPORTS = os.environ.get("DEPARTURE_AIRPORTS", "JFK,EWR,PHL")
 ARRIVAL_ID = os.environ.get("ARRIVAL_ID", "DEL").strip().upper()
 
 TRAVEL_CLASS = os.environ.get("TRAVEL_CLASS", "3")  # 1 econ, 2 prem, 3 biz, 4 first
@@ -37,7 +37,7 @@ TARGET = float(os.environ.get("TARGET_PRICE", "1500"))
 CEILING = float(os.environ.get("CEILING_PRICE", "4000"))
 DROP_ALERT = float(os.environ.get("DROP_ALERT", "250"))
 
-# 2 calendar calls (JFK, EWR) + 5 detail calls = 7/run (217/mo on daily schedule)
+# Tue/Thu/Sat schedule = 12-14 runs/mo x (3 calendar + 5 detail) = 96-112 searches/mo
 DETAIL_TOP_N = int(os.environ.get("DETAIL_TOP_N", "5"))
 
 HISTORY = Path(os.environ.get("HISTORY_FILE", "fares.csv"))
@@ -90,7 +90,7 @@ def serpapi_get(params: dict, fatal: bool = True) -> dict | None:
 
     full_params = {**params, "api_key": key}
     url = "https://serpapi.com/search?" + urllib.parse.urlencode(full_params)
-    req = urllib.request.Request(url, headers={"User-Agent": "fare-watch/2.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "fare-watch/2.2"})
 
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
