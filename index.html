@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Fare Watch · NYC → DEL</title>
+<title>Fare Watch · JFK / EWR / PHL → DEL</title>
 <style>
   :root {
     --bg: #f8fafc;
@@ -35,7 +35,7 @@
   }
 
   .wrap {
-    max-width: 820px;
+    max-width: 860px;
     margin: 0 auto;
     padding: 16px 14px 44px;
   }
@@ -459,8 +459,8 @@
 <div class="wrap">
   <header>
     <div>
-      <h1>Fare Watch · NYC → DEL</h1>
-      <div class="subtitle" id="subline">Business · 1 stop max · 15-day round trip</div>
+      <h1>Fare Watch · JFK / EWR / PHL → DEL</h1>
+      <div class="subtitle" id="subline">Business · 1 stop max · 15-day round trip · Auto-scans Tue / Thu / Sat</div>
     </div>
     <div class="header-actions">
       <button id="btnSource" type="button">GitHub / Data</button>
@@ -510,7 +510,7 @@
         </div>
         <div class="field">
           <label>Departure Airports</label>
-          <input id="scanAirports" type="text" value="JFK,EWR">
+          <input id="scanAirports" type="text" value="JFK,EWR,PHL">
         </div>
       </div>
       <div class="source-row">
@@ -554,11 +554,7 @@
 
   <div class="controls">
     <div class="pill-group" id="monthPills"></div>
-    <div class="pill-group" id="airportPills">
-      <button class="pill active" data-airport="ALL">All</button>
-      <button class="pill" data-airport="JFK">JFK</button>
-      <button class="pill" data-airport="EWR">EWR</button>
-    </div>
+    <div class="pill-group" id="airportPills"></div>
     <div class="pill-group" id="sortPills">
       <button class="pill active" data-sort="date">By Date</button>
       <button class="pill" data-sort="price">Cheapest</button>
@@ -586,19 +582,9 @@
     </div>
     <div class="table-wrap">
       <table>
-        <thead>
-          <tr>
-            <th>Outbound</th>
-            <th>Return</th>
-            <th>Airline</th>
-            <th class="num">JFK</th>
-            <th class="num">EWR</th>
-            <th class="num">Best</th>
-            <th class="num"></th>
-          </tr>
-        </thead>
+        <thead id="gridHead"></thead>
         <tbody id="gridBody">
-          <tr><td colspan="7" class="empty">No data loaded.</td></tr>
+          <tr><td colspan="8" class="empty">No data loaded.</td></tr>
         </tbody>
       </table>
     </div>
@@ -606,7 +592,7 @@
 
   <div class="card" id="historyCard" style="display:none;">
     <div class="section-title">
-      <span>Recent Daily Checks</span>
+      <span>Recent Checks</span>
       <span class="meta">from fares.csv</span>
     </div>
     <div class="table-wrap">
@@ -629,6 +615,7 @@
 <script>
 (() => {
   const ARRIVAL = "DEL";
+  const DEFAULT_AIRPORTS = ["JFK", "EWR", "PHL"];
   const STORAGE_KEY = "fare_watch_prefs_v2";
   const CACHE_CSV_KEY = "fare_watch_cached_csv_v1";
 
@@ -742,6 +729,14 @@
     return "https://www.google.com/travel/flights?q=" + encodeURIComponent(q);
   }
 
+  function activeAirports() {
+    const found = [...new Set(state.rows.map(r => r.airport).filter(Boolean))];
+    if (!found.length) return [...DEFAULT_AIRPORTS];
+    const ordered = DEFAULT_AIRPORTS.filter(a => found.includes(a));
+    found.forEach(a => { if (!ordered.includes(a)) ordered.push(a); });
+    return ordered;
+  }
+
   function renderMonthPills() {
     const months = [...new Set(state.rows.map(r => r.outbound_date.slice(0, 7)))].sort();
     if (state.month !== "ALL" && !months.includes(state.month)) state.month = "ALL";
@@ -762,8 +757,43 @@
     });
   }
 
+  function renderAirportPills(airports) {
+    if (state.airport !== "ALL" && !airports.includes(state.airport)) state.airport = "ALL";
+    const wrap = $("airportPills");
+    wrap.innerHTML = "";
+    const allBtn = document.createElement("button");
+    allBtn.className = "pill" + (state.airport === "ALL" ? " active" : "");
+    allBtn.textContent = "All";
+    allBtn.onclick = () => { state.airport = "ALL"; render(); };
+    wrap.appendChild(allBtn);
+
+    airports.forEach(a => {
+      const b = document.createElement("button");
+      b.className = "pill" + (state.airport === a ? " active" : "");
+      b.textContent = a;
+      b.onclick = () => { state.airport = a; render(); };
+      wrap.appendChild(b);
+    });
+  }
+
   function render() {
+    const airports = activeAirports();
     renderMonthPills();
+    renderAirportPills(airports);
+
+    const visibleAirports = state.airport === "ALL" ? airports : [state.airport];
+    const colCount = 5 + visibleAirports.length;
+
+    $("gridHead").innerHTML = `
+      <tr>
+        <th>Outbound</th>
+        <th>Return</th>
+        <th>Airline</th>
+        ${visibleAirports.map(a => `<th class="num">${a}</th>`).join("")}
+        <th class="num">Best</th>
+        <th class="num"></th>
+      </tr>
+    `;
 
     const filtered = state.rows.filter(r => {
       if (state.month !== "ALL" && !r.outbound_date.startsWith(state.month)) return false;
@@ -778,7 +808,7 @@
       $("kpiAirport").textContent = "--";
       $("kpiUnder").textContent = "0";
       $("topList").innerHTML = '<div class="empty">No fares match the current filter.</div>';
-      $("gridBody").innerHTML = '<tr><td colspan="7" class="empty">No fares match the current filter.</td></tr>';
+      $("gridBody").innerHTML = `<tr><td colspan="${colCount}" class="empty">No fares match the current filter.</td></tr>`;
       $("gridCount").textContent = "0 dates";
       return;
     }
@@ -823,23 +853,22 @@
         byDate.set(r.outbound_date, {
           outbound_date: r.outbound_date,
           return_date: r.return_date,
-          JFK: null,
-          EWR: null,
+          prices: {},
           airlines: {}
         });
       }
       const entry = byDate.get(r.outbound_date);
-      entry[r.airport] = r.price;
+      entry.prices[r.airport] = r.price;
       if (r.airline) entry.airlines[r.airport] = r.airline;
     });
 
     const rows = [...byDate.values()].map(d => {
-      const candidates = [
-        d.JFK != null ? { airport: "JFK", price: d.JFK } : null,
-        d.EWR != null ? { airport: "EWR", price: d.EWR } : null
-      ].filter(Boolean);
+      const candidates = visibleAirports
+        .filter(a => d.prices[a] != null)
+        .map(a => ({ airport: a, price: d.prices[a] }));
       const minObj = candidates.reduce((a, b) => (a.price <= b.price ? a : b));
-      const bestAirline = d.airlines[minObj.airport] || d.airlines.JFK || d.airlines.EWR || "";
+      const fallbackAirline = Object.values(d.airlines)[0] || "";
+      const bestAirline = d.airlines[minObj.airport] || fallbackAirline;
       return { ...d, bestPrice: minObj.price, bestAirport: minObj.airport, bestAirline };
     });
 
@@ -852,17 +881,19 @@
     $("gridCount").textContent = `${rows.length} departure dates`;
     $("gridBody").innerHTML = rows.map(d => {
       const isGlobalBest = d.bestPrice === best.price;
-      const jfkCls = d.JFK == null ? "p-none" : verdictFor(d.JFK).pcls;
-      const ewrCls = d.EWR == null ? "p-none" : verdictFor(d.EWR).pcls;
       const bestV = verdictFor(d.bestPrice);
       const link = flightsUrl(d.bestAirport, d.outbound_date, d.return_date);
+      const airportCells = visibleAirports.map(a => {
+        const p = d.prices[a];
+        const cls = p == null ? "p-none" : verdictFor(p).pcls;
+        return `<td class="num price-cell ${cls}">${p != null ? fmtPrice(p) : "--"}</td>`;
+      }).join("");
       return `
         <tr class="${isGlobalBest ? "is-best" : ""}">
           <td>${fmtShortDate(d.outbound_date)} ${isGlobalBest ? '<span class="badge best">LOW</span>' : ""}</td>
           <td>${fmtShortDate(d.return_date)}</td>
           <td class="airline-cell">${d.bestAirline || '<span class="p-none">--</span>'}</td>
-          <td class="num price-cell ${jfkCls}">${d.JFK != null ? fmtPrice(d.JFK) : "--"}</td>
-          <td class="num price-cell ${ewrCls}">${d.EWR != null ? fmtPrice(d.EWR) : "--"}</td>
+          ${airportCells}
           <td class="num price-cell ${bestV.pcls}">${fmtPrice(d.bestPrice)}</td>
           <td class="num"><a class="row-link" href="${link}" target="_blank" rel="noopener">Book ↗</a></td>
         </tr>
@@ -920,23 +951,24 @@
   function loadDemoData() {
     const lines = ["checked_on,airport,outbound_date,return_date,price,low_price,airline"];
     const base = [
-      ["2027-02-02","2027-02-17",3620,3890,"",""],
-      ["2027-02-05","2027-02-20",3480,3710,"",""],
-      ["2027-02-09","2027-02-24",3190,3420,"Gulf Air",""],
-      ["2027-02-14","2027-03-01",1480,1650,"Gulf Air","Ethiopian"],
-      ["2027-02-18","2027-03-05",3550,3690,"",""],
-      ["2027-02-22","2027-03-09",3390,3520,"",""],
-      ["2027-03-03","2027-03-18",3290,3480,"Etihad",""],
-      ["2027-03-08","2027-03-23",2980,3150,"Air India",""],
-      ["2027-03-14","2027-03-29",4180,4320,"",""],
-      ["2027-03-20","2027-04-04",3450,3610,"",""]
+      ["2027-02-02","2027-02-17",3620,3890,3750,"","",""],
+      ["2027-02-05","2027-02-20",3480,3710,3640,"","",""],
+      ["2027-02-09","2027-02-24",3190,3420,3280,"Gulf Air","",""],
+      ["2027-02-14","2027-03-01",1480,1650,1590,"Gulf Air","Ethiopian","Qatar Airways"],
+      ["2027-02-18","2027-03-05",3550,3690,3490,"","",""],
+      ["2027-02-22","2027-03-09",3390,3520,3410,"","",""],
+      ["2027-03-03","2027-03-18",3290,3480,3320,"Etihad","",""],
+      ["2027-03-08","2027-03-23",2980,3150,2940,"Air India","","Qatar Airways"],
+      ["2027-03-14","2027-03-29",4180,4320,4090,"","",""],
+      ["2027-03-20","2027-04-04",3450,3610,3520,"","",""]
     ];
-    base.forEach(([outD, retD, jfk, ewr, airJfk, airEwr]) => {
+    base.forEach(([outD, retD, jfk, ewr, phl, airJfk, airEwr, airPhl]) => {
       lines.push(`2027-01-01,JFK,${outD},${retD},${jfk},${jfk <= 1500},${airJfk}`);
       lines.push(`2027-01-01,EWR,${outD},${retD},${ewr},${ewr <= 1500},${airEwr}`);
+      lines.push(`2027-01-01,PHL,${outD},${retD},${phl},${phl <= 1500},${airPhl}`);
     });
     ingestCalendarCSV(lines.join("\n"), true);
-    showNotice("Showing sample data. Open GitHub / Data to run a live scan or upload calendar_latest.csv.");
+    showNotice("Showing sample JFK / EWR / PHL data. Open GitHub / Data to run a live scan or upload calendar_latest.csv.");
   }
 
   function ghHeaders() {
@@ -1060,7 +1092,7 @@
           inputs: {
             travel_month: $("scanMonth").value.trim() || "2027-02,2027-03",
             trip_days: String($("scanDays").value || "15"),
-            airports: $("scanAirports").value.trim() || "JFK,EWR",
+            airports: $("scanAirports").value.trim() || "JFK,EWR,PHL",
             target_price: String(state.target),
             ceiling_price: String(state.ceiling)
           }
@@ -1116,14 +1148,6 @@
     };
     reader.readAsText(file);
   };
-
-  $("airportPills").addEventListener("click", e => {
-    const btn = e.target.closest("button[data-airport]");
-    if (!btn) return;
-    state.airport = btn.dataset.airport;
-    $("airportPills").querySelectorAll(".pill").forEach(p => p.classList.toggle("active", p === btn));
-    render();
-  });
 
   $("sortPills").addEventListener("click", e => {
     const btn = e.target.closest("button[data-sort]");
