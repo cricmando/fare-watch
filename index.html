@@ -1,420 +1,11 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Fare Watch · NYC → DEL</title>
-<style>
-  :root {
-    --bg: #f8fafc;
-    --card: #ffffff;
-    --ink: #0f172a;
-    --muted: #64748b;
-    --border: #e2e8f0;
-    --accent: #0f766e;
-    --accent-soft: #ccfbf1;
-    --book-bg: #dcfce7;
-    --book-ink: #166534;
-    --hold-bg: #fef3c7;
-    --hold-ink: #92400e;
-    --walk-bg: #fee2e2;
-    --walk-ink: #991b1b;
-    --radius: 14px;
-  }
-
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-
-  html, body {
-    margin: 0;
-    padding: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-    line-height: 1.4;
-    overflow-x: hidden;
-  }
-
-  .wrap {
-    max-width: 780px;
-    margin: 0 auto;
-    padding: 16px 14px 40px;
-  }
-
-  header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
-  }
-
-  h1 {
-    font-size: 1.25rem;
-    font-weight: 700;
-    margin: 0;
-    letter-spacing: -0.02em;
-  }
-
-  .subtitle {
-    font-size: 0.82rem;
-    color: var(--muted);
-    margin-top: 2px;
-  }
-
-  .header-actions {
-    display: flex;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  button, .btn {
-    appearance: none;
-    border: 1px solid var(--border);
-    background: var(--card);
-    color: var(--ink);
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
-    padding: 7px 11px;
-    border-radius: 10px;
-    cursor: pointer;
-    text-decoration: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
-
-  button:active { transform: scale(0.98); }
-
-  button.primary {
-    background: var(--ink);
-    color: #fff;
-    border-color: var(--ink);
-  }
-
-  .kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-
-  @media (max-width: 520px) {
-    .kpi-grid { grid-template-columns: 1fr 1fr; }
-    .kpi-grid .kpi:last-child { grid-column: 1 / -1; }
-  }
-
-  .card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 14px;
-    margin-bottom: 12px;
-  }
-
-  .kpi {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 12px 14px;
-  }
-
-  .kpi-label {
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--muted);
-  }
-
-  .kpi-value {
-    font-size: 1.35rem;
-    font-weight: 700;
-    margin-top: 3px;
-    letter-spacing: -0.02em;
-  }
-
-  .kpi-sub {
-    font-size: 0.78rem;
-    color: var(--muted);
-    margin-top: 2px;
-  }
-
-  .badge {
-    display: inline-block;
-    font-size: 0.7rem;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 999px;
-    letter-spacing: 0.03em;
-    vertical-align: middle;
-  }
-  .badge.book { background: var(--book-bg); color: var(--book-ink); }
-  .badge.hold { background: var(--hold-bg); color: var(--hold-ink); }
-  .badge.walk { background: var(--walk-bg); color: var(--walk-ink); }
-  .badge.best { background: var(--accent-soft); color: var(--accent); }
-
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-
-  .pill-group {
-    display: inline-flex;
-    background: #eef2f6;
-    padding: 3px;
-    border-radius: 10px;
-    gap: 2px;
-  }
-
-  .pill {
-    border: none;
-    background: transparent;
-    color: var(--muted);
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 5px 10px;
-    border-radius: 8px;
-  }
-
-  .pill.active {
-    background: var(--card);
-    color: var(--ink);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-  }
-
-  .thresholds {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.78rem;
-    color: var(--muted);
-  }
-
-  .thresholds input {
-    width: 72px;
-    padding: 5px 7px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    font: inherit;
-    font-weight: 600;
-    color: var(--ink);
-    background: var(--card);
-  }
-
-  .section-title {
-    font-size: 0.85rem;
-    font-weight: 700;
-    margin: 0 0 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .section-title span.meta {
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: var(--muted);
-  }
-
-  .top-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .top-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 11px;
-    text-decoration: none;
-    color: inherit;
-    background: #fcfdff;
-  }
-
-  .top-item:hover { border-color: #cbd5e1; }
-
-  .top-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-
-  .rank {
-    width: 22px;
-    height: 22px;
-    border-radius: 999px;
-    background: #f1f5f9;
-    color: var(--muted);
-    font-size: 0.74rem;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .top-dates {
-    font-size: 0.88rem;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .top-meta {
-    font-size: 0.76rem;
-    color: var(--muted);
-  }
-
-  .top-price {
-    font-size: 1rem;
-    font-weight: 700;
-    text-align: right;
-    white-space: nowrap;
-  }
-
-  .table-wrap {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    margin: 0 -14px;
-    padding: 0 14px;
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.84rem;
-  }
-
-  th {
-    text-align: left;
-    font-size: 0.72rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--muted);
-    padding: 8px 6px;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-  }
-
-  th.num, td.num { text-align: right; }
-
-  td {
-    padding: 9px 6px;
-    border-bottom: 1px solid #f1f5f9;
-    white-space: nowrap;
-  }
-
-  tr:last-child td { border-bottom: none; }
-
-  tr.is-best td { background: #f0fdf4; }
-
-  .price-cell {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .p-book { color: var(--book-ink); font-weight: 700; }
-  .p-hold { color: var(--ink); }
-  .p-walk { color: var(--walk-ink); }
-  .p-none { color: #cbd5e1; }
-
-  .row-link {
-    color: var(--accent);
-    text-decoration: none;
-    font-weight: 600;
-    font-size: 0.78rem;
-  }
-
-  .source-panel {
-    display: none;
-    background: #f8fafc;
-    border: 1px dashed #cbd5e1;
-    border-radius: 12px;
-    padding: 12px;
-    margin-bottom: 12px;
-    font-size: 0.82rem;
-  }
-
-  .source-panel.open { display: block; }
-
-  .source-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 8px;
-    align-items: center;
-  }
-
-  .source-row input[type="text"] {
-    flex: 1;
-    min-width: 200px;
-    padding: 7px 10px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    font: inherit;
-  }
-
-  .notice {
-    font-size: 0.78rem;
-    color: var(--muted);
-    background: #f1f5f9;
-    padding: 8px 11px;
-    border-radius: 10px;
-    margin-bottom: 12px;
-    display: none;
-  }
-
-  .notice.show { display: block; }
-
-  .empty {
-    text-align: center;
-    padding: 28px 12px;
-    color: var(--muted);
-    font-size: 0.88rem;
-  }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <header>
-    <div>
-      <h1>Fare Watch · NYC → DEL</h1>
-      <div class="subtitle" id="subline">Business · 1 stop max · 15-day round trip</div>
-    </div>
-    <div class="header-actions">
-      <button id="btnSource" type="button">Data</button>
-      <button id="btnRefresh" class="primary" type="button">Refresh</button>
-    </div>
-  </header>
-
-  <div id="notice" class="notice"></div>
-
-  <div id="sourcePanel" class="source-panel">
-    <strong>Load CSV Data</strong>
-    <div style="color:var(--muted);margin-top:2px;">
-      On GitHub Pages this loads <code>calendar_latest.csv</code> automatically. On a phone locally, load a CSV file or paste your raw GitHub URL.
-    </div>
-    <div class="source-row">
-      <input id="rawUrl" type="text" placeholder="https://raw.githubusercontent.com/USER/fare-watch/main/calendar_latest.csv">
-      <button id="btnSaveUrl" class="primary" type="button">Load URL</button>
-    </div>
-    <div class="source-row">
-      <label class="btn" style="cursor:pointer;">
-        Upload calendar_latest.csv
-        <input id="fileInput" type="file" accept=".csv,text/csv" style="display:none;">
-      </label>
-      <button id="btnDemo" type="button">Load Sample</button>
-      <button id="btnClearUrl" type="button">Reset</button>
+      <div class="source-row">
+        <label class="btn" style="cursor:pointer;">
+          Choose calendar_latest.csv
+          <input id="fileInput" type="file" accept=".csv,text/csv" style="display:none;">
+        </label>
+        <button id="btnPushCsv" class="primary" type="button" disabled>Push CSV to GitHub</button>
+        <button id="btnDemo" type="button">Load Sample</button>
+      </div>
     </div>
   </div>
 
@@ -512,17 +103,22 @@
 <script>
 (() => {
   const ARRIVAL = "DEL";
-  const STORAGE_KEY = "fare_watch_prefs_v1";
+  const STORAGE_KEY = "fare_watch_prefs_v2";
+  const CACHE_CSV_KEY = "fare_watch_cached_csv_v1";
 
   const state = {
     rows: [],
     history: [],
+    rawCsvText: "",
     month: "ALL",
     airport: "ALL",
     sort: "date",
     target: 1500,
     ceiling: 4000,
-    rawUrl: "",
+    ghOwner: "cricmando",
+    ghRepo: "fare-watch",
+    ghBranch: "main",
+    ghToken: "",
     isDemo: false
   };
 
@@ -533,11 +129,26 @@
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
       if (saved.target) state.target = Number(saved.target);
       if (saved.ceiling) state.ceiling = Number(saved.ceiling);
-      if (saved.rawUrl) state.rawUrl = saved.rawUrl;
+      if (saved.ghOwner) state.ghOwner = saved.ghOwner;
+      if (saved.ghRepo) state.ghRepo = saved.ghRepo;
+      if (saved.ghBranch) state.ghBranch = saved.ghBranch;
+      if (saved.ghToken) state.ghToken = saved.ghToken;
     } catch (_) {}
+
+    // Auto-detect owner/repo when hosted on GitHub Pages
+    if (location.hostname.endsWith(".github.io")) {
+      const autoOwner = location.hostname.split(".")[0];
+      const autoRepo = location.pathname.split("/").filter(Boolean)[0];
+      if (!state.ghOwner && autoOwner) state.ghOwner = autoOwner;
+      if (!state.ghRepo && autoRepo) state.ghRepo = autoRepo;
+    }
+
     $("targetInput").value = state.target;
     $("ceilingInput").value = state.ceiling;
-    $("rawUrl").value = state.rawUrl;
+    $("ghOwner").value = state.ghOwner;
+    $("ghRepo").value = state.ghRepo;
+    $("ghBranch").value = state.ghBranch;
+    $("ghToken").value = state.ghToken;
   }
 
   function savePrefs() {
@@ -545,16 +156,25 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         target: state.target,
         ceiling: state.ceiling,
-        rawUrl: state.rawUrl
+        ghOwner: state.ghOwner,
+        ghRepo: state.ghRepo,
+        ghBranch: state.ghBranch,
+        ghToken: state.ghToken
       }));
     } catch (_) {}
   }
 
-  function showNotice(msg) {
+  function showNotice(msg, kind = "") {
     const el = $("notice");
-    if (!msg) { el.classList.remove("show"); el.textContent = ""; return; }
-    el.textContent = msg;
-    el.classList.add("show");
+    el.className = "notice" + (msg ? " show" : "") + (kind ? " " + kind : "");
+    el.textContent = msg || "";
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = "";
+    bytes.forEach(b => { bin += String.fromCharCode(b); });
+    return btoa(bin);
   }
 
   function parseCSV(text) {
@@ -758,6 +378,11 @@
 
     state.rows = parsed;
     state.isDemo = isDemo;
+    if (!isDemo) {
+      state.rawCsvText = text;
+      $("btnPushCsv").disabled = !text.trim();
+      try { localStorage.setItem(CACHE_CSV_KEY, text); } catch (_) {}
+    }
     render();
   }
 
@@ -776,54 +401,180 @@
       ["2027-03-20","2027-04-04",3450,3610]
     ];
     base.forEach(([outD, retD, jfk, ewr]) => {
-      lines.push(`2026-12-31,JFK,${outD},${retD},${jfk},${jfk <= 1500}`);
-      lines.push(`2026-12-31,EWR,${outD},${retD},${ewr},${ewr <= 1500}`);
+      lines.push(`2027-01-01,JFK,${outD},${retD},${jfk},${jfk <= 1500}`);
+      lines.push(`2027-01-01,EWR,${outD},${retD},${ewr},${ewr <= 1500}`);
     });
     ingestCalendarCSV(lines.join("\n"), true);
-    showNotice("Showing sample Feb/Mar 2027 data. Push calendar_latest.csv to GitHub Pages or load your CSV via Data.");
+    showNotice("Showing sample data. Open GitHub / Data to run a live scan or upload calendar_latest.csv.");
+  }
+
+  function ghHeaders() {
+    const h = {
+      "Accept": "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28"
+    };
+    if (state.ghToken) h["Authorization"] = "Bearer " + state.ghToken;
+    return h;
   }
 
   async function fetchLive() {
     showNotice("");
     const cacheBust = "?t=" + Date.now();
-    const calUrl = state.rawUrl ? state.rawUrl + cacheBust : "./calendar_latest.csv" + cacheBust;
-    try {
-      const res = await fetch(calUrl);
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const text = await res.text();
-      ingestCalendarCSV(text, false);
+    const urls = ["./calendar_latest.csv" + cacheBust];
+    if (state.ghOwner && state.ghRepo) {
+      urls.push(
+        `https://raw.githubusercontent.com/${state.ghOwner}/${state.ghRepo}/${state.ghBranch || "main"}/calendar_latest.csv${cacheBust}`
+      );
+    }
 
-      const histUrl = state.rawUrl
-        ? state.rawUrl.replace(/calendar_latest\.csv$/i, "fares.csv") + cacheBust
-        : "./fares.csv" + cacheBust;
+    for (const url of urls) {
       try {
-        const hRes = await fetch(histUrl);
-        if (hRes.ok) {
-          state.history = parseCSV(await hRes.text());
-          renderHistory();
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const text = await res.text();
+        if (text.trim().includes("outbound_date")) {
+          ingestCalendarCSV(text, false);
+          // Optional history fetch
+          const histUrl = url.replace("calendar_latest.csv", "fares.csv");
+          try {
+            const hRes = await fetch(histUrl);
+            if (hRes.ok) {
+              state.history = parseCSV(await hRes.text());
+              renderHistory();
+            }
+          } catch (_) {}
+          return;
         }
       } catch (_) {}
-    } catch (_) {
+    }
+
+    // Fallback to locally cached uploaded CSV, then sample data
+    const cached = localStorage.getItem(CACHE_CSV_KEY);
+    if (cached && cached.includes("outbound_date")) {
+      ingestCalendarCSV(cached, false);
+      showNotice("Loaded locally saved calendar_latest.csv.");
+    } else {
       loadDemoData();
     }
   }
 
+  async function pushCsvToGitHub() {
+    if (!state.rawCsvText.trim()) {
+      showNotice("Choose a calendar_latest.csv file first.", "err");
+      return;
+    }
+    if (!state.ghOwner || !state.ghRepo || !state.ghToken) {
+      showNotice("Enter Owner, Repo, and a GitHub PAT in GitHub / Data first.", "err");
+      return;
+    }
+
+    const btn = $("btnPushCsv");
+    btn.disabled = true;
+    btn.textContent = "Pushing...";
+    const apiBase = `https://api.github.com/repos/${state.ghOwner}/${state.ghRepo}/contents/calendar_latest.csv`;
+
+    try {
+      let sha = null;
+      const getRes = await fetch(`${apiBase}?ref=${encodeURIComponent(state.ghBranch || "main")}`, {
+        headers: ghHeaders()
+      });
+      if (getRes.ok) {
+        const meta = await getRes.json();
+        sha = meta.sha;
+      }
+
+      const payload = {
+        message: `Update calendar_latest.csv from dashboard (${new Date().toISOString().slice(0, 10)})`,
+        content: utf8ToBase64(state.rawCsvText),
+        branch: state.ghBranch || "main"
+      };
+      if (sha) payload.sha = sha;
+
+      const putRes = await fetch(apiBase, {
+        method: "PUT",
+        headers: { ...ghHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!putRes.ok) {
+        const err = await putRes.json().catch(() => ({}));
+        throw new Error(err.message || `HTTP ${putRes.status}`);
+      }
+
+      showNotice("Committed calendar_latest.csv to GitHub successfully.", "ok");
+      $("sourcePanel").classList.remove("open");
+    } catch (e) {
+      showNotice("GitHub push failed: " + e.message, "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Push CSV to GitHub";
+    }
+  }
+
+  async function triggerGitHubScan() {
+    if (!state.ghOwner || !state.ghRepo || !state.ghToken) {
+      showNotice("Enter Owner, Repo, and a GitHub PAT in GitHub / Data first.", "err");
+      return;
+    }
+
+    const btn = $("btnTriggerScan");
+    btn.disabled = true;
+    btn.textContent = "Starting scan...";
+    const url = `https://api.github.com/repos/${state.ghOwner}/${state.ghRepo}/actions/workflows/fare-watch.yml/dispatches`;
+
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { ...ghHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ref: state.ghBranch || "main",
+          inputs: {
+            travel_month: $("scanMonth").value.trim() || "2027-02,2027-03",
+            trip_days: String($("scanDays").value || "15"),
+            airports: $("scanAirports").value.trim() || "JFK,EWR",
+            target_price: String(state.target),
+            ceiling_price: String(state.ceiling)
+          }
+        })
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || `HTTP ${res.status}`);
+      }
+
+      showNotice("GitHub scan triggered! Wait ~30–45 seconds, then tap Refresh to load the new fares.", "ok");
+      $("sourcePanel").classList.remove("open");
+    } catch (e) {
+      showNotice("Could not trigger workflow: " + e.message, "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Run Fare Scan on GitHub";
+    }
+  }
+
+  // Event listeners
   $("btnSource").onclick = () => $("sourcePanel").classList.toggle("open");
   $("btnRefresh").onclick = fetchLive;
   $("btnDemo").onclick = () => { loadDemoData(); $("sourcePanel").classList.remove("open"); };
+  $("btnPushCsv").onclick = pushCsvToGitHub;
+  $("btnTriggerScan").onclick = triggerGitHubScan;
 
-  $("btnSaveUrl").onclick = () => {
-    state.rawUrl = $("rawUrl").value.trim();
+  $("btnSaveGh").onclick = () => {
+    state.ghOwner = $("ghOwner").value.trim();
+    state.ghRepo = $("ghRepo").value.trim();
+    state.ghBranch = $("ghBranch").value.trim() || "main";
+    state.ghToken = $("ghToken").value.trim();
     savePrefs();
-    $("sourcePanel").classList.remove("open");
+    showNotice("GitHub connection saved locally on this device.", "ok");
     fetchLive();
   };
 
-  $("btnClearUrl").onclick = () => {
-    state.rawUrl = "";
-    $("rawUrl").value = "";
+  $("btnClearGh").onclick = () => {
+    state.ghToken = "";
+    $("ghToken").value = "";
     savePrefs();
-    fetchLive();
+    showNotice("GitHub token cleared from this device.");
   };
 
   $("fileInput").onchange = e => {
@@ -831,9 +582,9 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      showNotice("");
-      ingestCalendarCSV(String(reader.result || ""), false);
-      $("sourcePanel").classList.remove("open");
+      const text = String(reader.result || "");
+      ingestCalendarCSV(text, false);
+      showNotice(`Loaded ${file.name} (${state.rows.length} rows). Click "Push CSV to GitHub" to save it to main.`, "ok");
     };
     reader.readAsText(file);
   };
