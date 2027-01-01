@@ -12,6 +12,7 @@ import json
 import os
 import smtplib
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime
@@ -57,7 +58,9 @@ def fetch():
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             data = json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
+   except urllib.error.HTTPError as e:
+    detail = e.read().decode(errors="replace").strip()
+    die(f"SerpApi returned HTTP {e.code}: {detail[:500]}") as e:
         die(f"SerpApi returned HTTP {e.code}. Check your key and your search quota.")
     except Exception as e:  # noqa: BLE001
         die(f"Could not reach SerpApi: {e}")
