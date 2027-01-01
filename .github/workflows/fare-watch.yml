@@ -2,14 +2,38 @@ name: Fare watch
 
 on:
   schedule:
-    # 13:05 UTC daily, roughly 9am Eastern. GitHub runs scheduled jobs on a
-    # best-effort basis and often starts them late; an off-the-hour minute
-    # avoids the busiest queue.
+    # 13:05 UTC daily (~8:05 AM EST / ~9:05 AM EDT)
     - cron: "5 13 * * *"
-  workflow_dispatch:        # lets you run it by hand from the Actions tab
+  workflow_dispatch:
+    inputs:
+      travel_month:
+        description: "Month(s) to scan (YYYY-MM or YYYY-MM,YYYY-MM)"
+        required: true
+        default: "2027-02,2027-03"
+        type: string
+      trip_days:
+        description: "Trip length in days"
+        required: true
+        default: "15"
+        type: string
+      airports:
+        description: "Departure airports (comma-separated)"
+        required: true
+        default: "JFK,EWR"
+        type: string
+      target_price:
+        description: "Buy target price (USD)"
+        required: true
+        default: "1500"
+        type: string
+      ceiling_price:
+        description: "Walk-away ceiling price (USD)"
+        required: true
+        default: "4000"
+        type: string
 
 permissions:
-  contents: write           # needed to commit the price history back
+  contents: write
 
 concurrency:
   group: fare-watch
@@ -25,23 +49,26 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check the fare
+      - name: Check full-month fares
         env:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
-          TARGET_PRICE: "4000"
-          CEILING_PRICE: "8000"
+          TRAVEL_MONTH: ${{ inputs.travel_month || '2027-02,2027-03' }}
+          TRIP_DAYS: ${{ inputs.trip_days || '15' }}
+          DEPARTURE_AIRPORTS: ${{ inputs.airports || 'JFK,EWR' }}
+          TARGET_PRICE: ${{ inputs.target_price || '1500' }}
+          CEILING_PRICE: ${{ inputs.ceiling_price || '4000' }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           EMAIL_TO: ${{ secrets.EMAIL_TO }}
         run: python check_fares.py
 
-      - name: Save the price history
+      - name: Save price history & monthly grid
         run: |
           git pull --rebase --autostash || true
-          if [ -n "$(git status --porcelain fares.csv)" ]; then
+          if [ -n "$(git status --porcelain fares.csv calendar_latest.csv)" ]; then
             git config user.name "fare-watch"
             git config user.email "actions@github.com"
-            git add fares.csv
+            git add fares.csv calendar_latest.csv
             git commit -m "Fare check $(date -u +%Y-%m-%d)"
             git push
           else
