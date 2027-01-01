@@ -54,14 +54,13 @@ def fetch():
     params = dict(TRIP, engine="google_flights", api_key=key)
     url = "https://serpapi.com/search?" + urllib.parse.urlencode(params)
 
-    req = urllib.request.Request(url, headers={"User-Agent": "fare-watch/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "fare-watch/1.1"})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             data = json.loads(r.read().decode())
-   except urllib.error.HTTPError as e:
-    detail = e.read().decode(errors="replace").strip()
-    die(f"SerpApi returned HTTP {e.code}: {detail[:500]}") as e:
-        die(f"SerpApi returned HTTP {e.code}. Check your key and your search quota.")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace").strip()
+        die(f"SerpApi returned HTTP {e.code}: {detail[:500]}")
     except Exception as e:  # noqa: BLE001
         die(f"Could not reach SerpApi: {e}")
 
