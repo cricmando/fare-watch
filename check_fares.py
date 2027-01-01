@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 Scans one or more full months for a fixed-length round trip across multiple
-departure airports using SerpApi's Google Flights Calendar API, then drills
-into the cheapest date for airline/flight details.
+departure airports using SerpApi's Google Flights Calendar API, looks up
+airline details for the Top N cheapest windows, saves calendar_latest.csv
+and fares.csv, and emails alerts when thresholds are crossed.
 
 Standard library only - no pip install needed.
 """
@@ -23,7 +24,7 @@ from pathlib import Path
 
 # ------------------------------------------------------------------ config
 
-DEFAULT_MONTH = os.environ.get("TRAVEL_MONTH", "2027-02")  # e.g. "2027-02" or "2027-02,2027-03"
+DEFAULT_MONTH = os.environ.get("TRAVEL_MONTH", "2027-02,2027-03")
 DEFAULT_DAYS = int(os.environ.get("TRIP_DAYS", "15"))
 DEFAULT_AIRPORTS = os.environ.get("DEPARTURE_AIRPORTS", "JFK,EWR")
 ARRIVAL_ID = os.environ.get("ARRIVAL_ID", "DEL").strip().upper()
@@ -36,6 +37,9 @@ TARGET = float(os.environ.get("TARGET_PRICE", "1500"))
 CEILING = float(os.environ.get("CEILING_PRICE", "4000"))
 DROP_ALERT = float(os.environ.get("DROP_ALERT", "250"))
 
+# 2 calendar calls (JFK, EWR) + 5 detail calls = 7/run (217/mo on daily schedule)
+DETAIL_TOP_N = int(os.environ.get("DETAIL_TOP_N", "5"))
+
 HISTORY = Path(os.environ.get("HISTORY_FILE", "fares.csv"))
 CALENDAR_OUT = Path(os.environ.get("CALENDAR_FILE", "calendar_latest.csv"))
 TIMEOUT = 45
@@ -45,7 +49,8 @@ HISTORY_FIELDS = [
     "trip_days", "price", "airline", "flight_numbers", "duration_min", "verdict",
 ]
 CALENDAR_FIELDS = [
-    "checked_on", "airport", "outbound_date", "return_date", "price", "low_price",
+    "checked_on", "airport", "outbound_date", "return_date",
+    "price", "low_price", "airline",
 ]
 
 
@@ -78,26 +83,38 @@ def parse_month_range(month_spec: str) -> tuple[date, date]:
     return start, end
 
 
-def serpapi_get(params: dict) -> dict:
+def serpapi_get(params: dict, fatal: bool = True) -> dict | None:
     key = os.environ.get("SERPAPI_KEY", "").strip()
     if not key:
         die("SERPAPI_KEY is not set. Add it as a repository secret.")
 
     full_params = {**params, "api_key": key}
     url = "https://serpapi.com/search?" + urllib.parse.urlencode(full_params)
-    req = urllib.request.Request(url, headers={"User-Agent": "fare-watch/2.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "fare-watch/2.1"})
 
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             data = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace").strip()
-        die(f"SerpApi returned HTTP {e.code}: {detail[:500]}")
+        msg = f"SerpApi returned HTTP {e.code}: {detail[:500]}"
+        if fatal:
+            die(msg)
+        print(f"Warning: {msg}", file=sys.stderr)
+        return None
     except Exception as e:  # noqa: BLE001
-        die(f"Could not reach SerpApi: {e}")
+        msg = f"Could not reach SerpApi: {e}"
+        if fatal:
+            die(msg)
+        print(f"Warning: {msg}", file=sys.stderr)
+        return None
 
     if data.get("error"):
-        die(f"SerpApi error: {data['error']}")
+        msg = f"SerpApi error: {data['error']}"
+        if fatal:
+            die(msg)
+        print(f"Warning: {msg}", file=sys.stderr)
+        return None
     return data
 
 
@@ -115,10 +132,10 @@ def fetch_calendar(airport: str, start: date, end: date, trip_days: int) -> list
         "stops": STOPS,
         "currency": CURRENCY,
         "hl": "en",
-    })
+    }, fatal=True)
 
     rows = []
-    for item in data.get("prices") or []:
+    for item in (data or {}).get("prices") or []:
         price = item.get("price")
         if not isinstance(price, (int, float)):
             continue
@@ -128,26 +145,27 @@ def fetch_calendar(airport: str, start: date, end: date, trip_days: int) -> list
             "return_date": item.get("return_date", ""),
             "price": float(price),
             "low_price": bool(item.get("low_price", False)),
+            "airline": "",
         })
     return rows
 
 
 def fetch_flight_details(airport: str, outbound_date: str, return_date: str) -> dict:
-    """1 follow-up call to get carrier and flight numbers for the cheapest date."""
-    try:
-        data = serpapi_get({
-            "engine": "google_flights",
-            "departure_id": airport,
-            "arrival_id": ARRIVAL_ID,
-            "outbound_date": outbound_date,
-            "return_date": return_date,
-            "type": "1",
-            "travel_class": TRAVEL_CLASS,
-            "stops": STOPS,
-            "currency": CURRENCY,
-            "hl": "en",
-        })
-    except SystemExit:
+    """Follow-up call to get carrier and flight numbers for a specific date pair."""
+    data = serpapi_get({
+        "engine": "google_flights",
+        "departure_id": airport,
+        "arrival_id": ARRIVAL_ID,
+        "outbound_date": outbound_date,
+        "return_date": return_date,
+        "type": "1",
+        "travel_class": TRAVEL_CLASS,
+        "stops": STOPS,
+        "currency": CURRENCY,
+        "hl": "en",
+    }, fatal=False)
+
+    if not data:
         return {"airline": "", "flight_numbers": "", "duration_min": ""}
 
     options = (data.get("best_flights") or []) + (data.get("other_flights") or [])
@@ -157,9 +175,15 @@ def fetch_flight_details(airport: str, outbound_date: str, return_date: str) -> 
 
     best = min(priced, key=lambda o: o["price"])
     legs = best.get("flights") or []
+    airlines = dict.fromkeys(
+        (l.get("airline") or "?").replace(",", "").strip() for l in legs
+    )
+    flight_nums = " ".join(
+        (l.get("flight_number") or "?").replace(",", "").strip() for l in legs
+    )
     return {
-        "airline": " / ".join(dict.fromkeys(l.get("airline", "?") for l in legs)),
-        "flight_numbers": " ".join(l.get("flight_number", "?") for l in legs),
+        "airline": " / ".join(airlines),
+        "flight_numbers": flight_nums,
         "duration_min": best.get("total_duration", ""),
     }
 
@@ -196,7 +220,15 @@ def write_calendar_snapshot(checked_on: str, entries: list[dict]) -> None:
         w = csv.DictWriter(f, fieldnames=CALENDAR_FIELDS)
         w.writeheader()
         for e in sorted(entries, key=lambda x: (x["outbound_date"], x["airport"])):
-            w.writerow({"checked_on": checked_on, **e})
+            w.writerow({
+                "checked_on": checked_on,
+                "airport": e["airport"],
+                "outbound_date": e["outbound_date"],
+                "return_date": e["return_date"],
+                "price": e["price"],
+                "low_price": e["low_price"],
+                "airline": e.get("airline", ""),
+            })
 
 
 # -------------------------------------------------------------------- email
@@ -245,22 +277,34 @@ def die(msg: str) -> None:
 # ------------------------------------------------------------------ display
 
 def format_month_table(entries: list[dict], airports: list[str]) -> str:
-    """Build a side-by-side daily price grid across airports."""
+    """Build a side-by-side daily price grid across airports with airline names."""
     by_date: dict[str, dict[str, float]] = {}
+    air_map: dict[str, dict[str, str]] = {}
     ret_map: dict[str, str] = {}
+
     for e in entries:
         d = e["outbound_date"]
         by_date.setdefault(d, {})[e["airport"]] = e["price"]
+        if e.get("airline"):
+            air_map.setdefault(d, {})[e["airport"]] = e["airline"]
         ret_map[d] = e["return_date"]
 
-    header = f"{'Outbound':<12} {'Return':<12} " + " ".join(f"{a:>9}" for a in airports)
-    lines = [header, "-" * len(header)]
+    header = (
+        f"{'Outbound':<12} {'Return':<12} "
+        + " ".join(f"{a:>9}" for a in airports)
+        + "  Airline"
+    )
+    lines = [header, "-" * (len(header) + 14)]
     for d in sorted(by_date):
         prices = " ".join(
             f"${by_date[d][a]:>8,.0f}" if a in by_date[d] else f"{'--':>9}"
             for a in airports
         )
-        lines.append(f"{d:<12} {ret_map[d]:<12} {prices}")
+        best_airport = min(by_date[d], key=lambda a: by_date[d][a])
+        airline = air_map.get(d, {}).get(best_airport, "") or next(
+            iter(air_map.get(d, {}).values()), "--"
+        )
+        lines.append(f"{d:<12} {ret_map[d]:<12} {prices}  {airline}")
     return "\n".join(lines)
 
 
@@ -283,18 +327,26 @@ def main() -> None:
     if not all_entries:
         die(f"No fares returned for {','.join(airports)} -> {ARRIVAL_ID} ({args.month}).")
 
+    # Look up carrier & flight numbers for the Top N cheapest windows
+    ranked = sorted(all_entries, key=lambda x: x["price"])
+    detail_cache: dict[tuple[str, str, str], dict] = {}
+    for entry in ranked[: max(1, DETAIL_TOP_N)]:
+        key = (entry["airport"], entry["outbound_date"], entry["return_date"])
+        if key not in detail_cache:
+            detail_cache[key] = fetch_flight_details(*key)
+        entry["airline"] = detail_cache[key].get("airline", "")
+
     checked_on = date.today().isoformat()
     write_calendar_snapshot(checked_on, all_entries)
 
-    # Print full month table to log
     grid = format_month_table(all_entries, airports)
     print(f"\nFull-month {args.days}-day Business fares ({args.month}) to {ARRIVAL_ID}:\n")
     print(grid)
     print()
 
-    # Pick cheapest overall option and fetch carrier details (1 extra API call)
-    best = min(all_entries, key=lambda x: x["price"])
-    details = fetch_flight_details(best["airport"], best["outbound_date"], best["return_date"])
+    best = ranked[0]
+    best_key = (best["airport"], best["outbound_date"], best["return_date"])
+    details = detail_cache.get(best_key) or {"airline": "", "flight_numbers": "", "duration_min": ""}
 
     price = best["price"]
     if price <= TARGET:
@@ -340,9 +392,10 @@ def main() -> None:
         print("No alert: nothing crossed a threshold.")
         return
 
-    top5 = sorted(all_entries, key=lambda x: x["price"])[:5]
+    top5 = ranked[:5]
     top5_lines = [
-        f"  {i}. {e['airport']}-{ARRIVAL_ID}  {e['outbound_date']} -> {e['return_date']}  ${e['price']:,.0f}"
+        f"  {i}. {e['airport']}-{ARRIVAL_ID}  {e['outbound_date']} -> {e['return_date']}  "
+        f"${e['price']:,.0f}  ({e['airline'] or 'carrier n/a'})"
         for i, e in enumerate(top5, 1)
     ]
 
@@ -358,7 +411,7 @@ def main() -> None:
         f"Carrier: {details['airline'] or 'Check link'} ({details['flight_numbers'] or 'n/a'})",
         f"Why you're getting this: {'; '.join(reasons)}.",
         "",
-        "Top 5 cheapest 15-day windows across JFK & EWR:",
+        f"Top {len(top5)} cheapest {args.days}-day windows across {', '.join(airports)}:",
         *top5_lines,
         "",
         f"Open best search: {search_url}",
